@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Delivery Route Cost Optimizer — Floyd-Warshall Visualizer</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --card: #22263a;
+    --border: #2e3350;
+    --accent: #4f8ef7;
+    --accent2: #34d399;
+    --accent3: #f59e0b;
+    --danger: #ef4444;
+    --text: #e2e8f0;
+    --muted: #8892a4;
+    --font: 'Segoe UI', system-ui, sans-serif;
+    --mono: 'Consolas', 'Courier New', monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); min-height: 100vh; }
+
+  header {
+    background: linear-gradient(135deg, #1a1d27 0%, #0f1117 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 18px 32px;
+    display: flex; align-items: center; gap: 16px;
+  }
+  header .logo { font-size: 26px; }
+  header h1 { font-size: 18px; font-weight: 700; color: var(--accent); }
+  header p  { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  header .badge {
+    margin-left: auto; background: var(--card); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 14px; font-size: 12px; color: var(--muted);
+  }
+
+  .layout { display: grid; grid-template-columns: 340px 1fr; gap: 0; height: calc(100vh - 73px); }
+
+  /* ---- LEFT PANEL ---- */
+  .panel {
+    background: var(--surface); border-right: 1px solid var(--border);
+    overflow-y: auto; padding: 20px;
+  }
+  .section-title {
+    font-size: 11px; font-weight: 700; letter-spacing: .08em;
+    color: var(--muted); text-transform: uppercase; margin-bottom: 12px; margin-top: 20px;
+  }
+  .section-title:first-child { margin-top: 0; }
+
+  label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 5px; margin-top: 12px; }
+  label:first-of-type { margin-top: 0; }
+  input[type=number], select {
+    width: 100%; background: var(--card); border: 1px solid var(--border);
+    color: var(--text); border-radius: 8px; padding: 9px 12px; font-size: 14px;
+    outline: none; transition: border-color .2s;
+  }
+  input[type=number]:focus, select:focus { border-color: var(--accent); }
+
+  .btn {
+    width: 100%; padding: 11px; border: none; border-radius: 9px; font-size: 14px;
+    font-weight: 600; cursor: pointer; transition: opacity .2s, transform .1s; margin-top: 10px;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* edge list */
+  .edge-list { display: flex; flex-direction: column; gap: 7px; max-height: 220px; overflow-y: auto; }
+  .edge-row {
+    display: grid; grid-template-columns: 1fr 1fr 1fr 28px; gap: 6px; align-items: center;
+  }
+  .edge-row input { padding: 7px 8px; font-size: 13px; }
+  .del-btn {
+    background: transparent; border: 1px solid var(--border); color: var(--danger);
+    border-radius: 6px; cursor: pointer; font-size: 16px; line-height: 1;
+    padding: 4px 6px; transition: background .2s;
+  }
+  .del-btn:hover { background: #2a1515; }
+
+  /* preset */
+  .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .preset-btn {
+    background: var(--card); border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 9px 8px; font-size: 12px; cursor: pointer;
+    text-align: left; transition: border-color .2s, background .2s;
+  }
+  .preset-btn:hover { border-color: var(--accent); background: #1e2238; }
+  .preset-btn .name { font-weight: 600; font-size: 13px; display: block; margin-bottom: 3px; }
+  .preset-btn .desc { color: var(--muted); font-size: 11px; }
+
+  /* route query */
+  .route-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  /* ---- MAIN AREA ---- */
+  .main { display: flex; flex-direction: column; overflow: hidden; }
+
+  /* graph canvas */
+  .canvas-wrap {
+    flex: 0 0 280px; border-bottom: 1px solid var(--border);
+    background: radial-gradient(ellipse at 50% 50%, #181c2e 0%, var(--bg) 100%);
+    position: relative; display: flex; align-items: center; justify-content: center;
+  }
+  #graphCanvas { display: block; }
+  .canvas-label {
+    position: absolute; top: 10px; left: 14px;
+    font-size: 11px; color: var(--muted); font-weight: 600; letter-spacing: .05em;
+  }
+
+  /* matrix area */
+  .matrix-area { flex: 1; overflow: auto; padding: 20px; }
+  .tabs { display: flex; gap: 2px; margin-bottom: 18px; }
+  .tab {
+    padding: 7px 18px; border-radius: 7px 7px 0 0; font-size: 13px; font-weight: 600;
+    cursor: pointer; border: 1px solid transparent; border-bottom: none;
+    color: var(--muted); background: transparent; transition: color .2s, background .2s;
+  }
+  .tab.active { color: var(--text); background: var(--card); border-color: var(--border); }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* matrix table */
+  .mat-wrap { overflow-x: auto; }
+  table.matrix {
+    border-collapse: collapse; font-size: 14px; font-family: var(--mono);
+  }
+  table.matrix th, table.matrix td {
+    width: 68px; height: 42px; text-align: center; border: 1px solid var(--border);
+    transition: background .3s, color .3s;
+  }
+  table.matrix th { background: var(--card); color: var(--muted); font-size: 12px; font-weight: 700; }
+  table.matrix td { background: var(--surface); color: var(--text); }
+  table.matrix td.inf { color: var(--border); }
+  table.matrix td.diag { background: #1a2030; color: var(--muted); }
+  table.matrix td.highlight-path { background: #1e3a5f; color: var(--accent); font-weight: 700; }
+  table.matrix td.highlight-update { background: #1a3a28; color: var(--accent2); font-weight: 700; }
+  table.matrix td.highlight-k { background: #2e2010; color: var(--accent3); }
+  table.matrix td.highlight-route { background: #2e1a3a; color: #c084fc; font-weight: 700; }
+
+  /* step log */
+  .log-wrap { max-height: 100%; overflow-y: auto; }
+  .log-entry {
+    padding: 8px 12px; border-radius: 7px; margin-bottom: 6px;
+    font-size: 13px; border-left: 3px solid transparent;
+    background: var(--card); animation: fadeIn .25s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  .log-entry.info  { border-color: var(--accent); }
+  .log-entry.update { border-color: var(--accent2); }
+  .log-entry.done  { border-color: var(--accent3); }
+  .log-entry .ts   { color: var(--muted); font-size: 11px; margin-right: 8px; font-family: var(--mono); }
+
+  /* route result */
+  .route-result {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px 20px; margin-top: 14px; font-family: var(--mono);
+  }
+  .route-result .cost { font-size: 28px; font-weight: 700; color: var(--accent2); }
+  .route-result .path { font-size: 15px; color: var(--text); margin-top: 6px; }
+  .route-result .path span { color: var(--accent); }
+  .route-result .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 4px; }
+
+  .empty-state {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    height: 200px; color: var(--muted); gap: 10px;
+  }
+  .empty-state .icon { font-size: 42px; }
+
+  /* speed control */
+  .speed-row { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+  .speed-row label { margin: 0; white-space: nowrap; }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+
+  /* status bar */
+  .status-bar {
+    padding: 6px 14px; background: var(--surface); border-top: 1px solid var(--border);
+    font-size: 12px; color: var(--muted); display: flex; gap: 20px;
+  }
+  .status-bar span b { color: var(--text); }
+
+  .anim-controls { display: flex; gap: 8px; margin-top: 10px; }
+  .anim-controls .btn { margin-top: 0; flex: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🚚</div>
+  <div>
+    <h1>Delivery Route Cost Optimizer</h1>
+    <p>Floyd-Warshall All-Pairs Shortest Paths — Interactive Visualizer</p>
+  </div>
+  <div class="badge">Manash · R24EI034 · DAA Lab</div>
+</header>
+
+<div class="layout">
+
+  <!-- LEFT PANEL -->
+  <div class="panel">
+
+    <div class="section-title">Presets</div>
+    <div class="preset-grid">
+      <button class="preset-btn" onclick="loadPreset('city')">
+        <span class="name">🏙 City Hub</span>
+        <span class="desc">4 locations, 5 roads</span>
+      </button>
+      <button class="preset-btn" onclick="loadPreset('warehouse')">
+        <span class="name">🏭 Warehouse</span>
+        <span class="desc">5 locations, 7 roads</span>
+      </button>
+      <button class="preset-btn" onclick="loadPreset('negcycle')">
+        <span class="name">⚠️ Neg Cycle</span>
+        <span class="desc">3 nodes, neg weights</span>
+      </button>
+      <button class="preset-btn" onclick="loadPreset('dense')">
+        <span class="name">🕸 Dense Net</span>
+        <span class="desc">6 locations, full mesh</span>
+      </button>
+    </div>
+
+    <div class="section-title">Graph Input</div>
+    <label>Number of Locations (V)</label>
+    <input type="number" id="vCount" min="2" max="8" value="4" oninput="onVChange()">
+
+    <label>Edges</label>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 28px;gap:6px;margin-bottom:6px">
+      <span style="font-size:11px;color:var(--muted);text-align:center">From</span>
+      <span style="font-size:11px;color:var(--muted);text-align:center">To</span>
+      <span style="font-size:11px;color:var(--muted);text-align:center">Cost</span>
+      <span></span>
+    </div>
+    <div class="edge-list" id="edgeList"></div>
+    <button class="btn btn-secondary" onclick="addEdge()" style="margin-top:8px">+ Add Edge</button>
+
+    <div class="section-title">Animation</div>
+    <div class="speed-row">
+      <label>Speed</label>
+      <input type="range" id="speed" min="100" max="1500" value="700" step="100">
+      <span id="speedLabel" style="font-size:12px;color:var(--muted);width:50px">700ms</span>
+    </div>
+    <div class="anim-controls">
+      <button class="btn btn-primary" id="runBtn" onclick="runAlgorithm()">▶ Run</button>
+      <button class="btn btn-secondary" id="stepBtn" onclick="stepOnce()" disabled>⏭ Step</button>
+      <button class="btn btn-secondary" onclick="resetAll()">↺ Reset</button>
+    </div>
+
+    <div class="section-title">Route Query</div>
+    <div class="route-row">
+      <div>
+        <label>From</label>
+        <select id="qSrc"></select>
+      </div>
+      <div>
+        <label>To</label>
+        <select id="qDst"></select>
+      </div>
+    </div>
+    <button class="btn btn-secondary" onclick="queryRoute()">🔍 Find Route</button>
+
+  </div>
+
+  <!-- MAIN AREA -->
+  <div class="main">
+
+    <div class="canvas-wrap">
+      <div class="canvas-label">GRAPH VISUALIZATION</div>
+      <canvas id="graphCanvas" width="680" height="272"></canvas>
+    </div>
+
+    <div class="matrix-area">
+      <div class="tabs">
+        <div class="tab active" onclick="switchTab('matrix')">Distance Matrix</div>
+        <div class="tab" onclick="switchTab('log')">Step Log</div>
+        <div class="tab" onclick="switchTab('route')">Route Result</div>
+      </div>
+
+      <div class="tab-panel active" id="tab-matrix">
+        <div class="mat-wrap" id="matrixWrap">
+          <div class="empty-state"><div class="icon">📊</div><div>Add edges and click Run to see the matrix</div></div>
+        </div>
+      </div>
+      <div class="tab-panel" id="tab-log">
+        <div class="log-wrap" id="logWrap">
+          <div class="empty-state"><div class="icon">📋</div><div>Steps will appear here during animation</div></div>
+        </div>
+      </div>
+      <div class="tab-panel" id="tab-route">
+        <div id="routeResult">
+          <div class="empty-state"><div class="icon">🗺️</div><div>Run the algorithm first, then query a route</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="status-bar">
+      <span>Vertices: <b id="stV">—</b></span>
+      <span>Edges: <b id="stE">—</b></span>
+      <span>Status: <b id="stStatus">Idle</b></span>
+      <span>Iteration: <b id="stK">—</b></span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ================================================================
+   STATE
+================================================================ */
+const INF = 99999;
+let V = 4, edges = [], dist = [], finalDist = [];
+let steps = [], stepIdx = 0, animTimer = null, running = false;
+let logLines = [];
+let nodePositions = [];
+
+/* ================================================================
+   SPEED SLIDER
+================================================================ */
+document.getElementById('speed').oninput = function() {
+  document.getElementById('speedLabel').textContent = this.value + 'ms';
+};
+
+/* ================================================================
+   EDGE MANAGEMENT
+================================================================ */
+function onVChange() {
+  V = parseInt(document.getElementById('vCount').value) || 4;
+  V = Math.max(2, Math.min(8, V));
+  updateSelects();
+  drawGraph();
+}
+
+function addEdge(u=0, v=1, w=10) {
+  const row = document.createElement('div');
+  row.className = 'edge-row';
+  row.innerHTML = `
+    <input type="number" class="eu" min="0" max="${V-1}" value="${u}" oninput="drawGraph()">
+    <input type="number" class="ev" min="0" max="${V-1}" value="${v}" oninput="drawGraph()">
+    <input type="number" class="ew" value="${w}" oninput="drawGraph()">
+    <button class="del-btn" onclick="this.parentElement.remove();drawGraph()">×</button>
+  `;
+  document.getElementById('edgeList').appendChild(row);
+  drawGraph();
+}
+
+function getEdges() {
+  const rows = document.querySelectorAll('.edge-row');
+  return Array.from(rows).map(r => ({
+    u: parseInt(r.querySelector('.eu').value),
+    v: parseInt(r.querySelector('.ev').value),
+    w: parseInt(r.querySelector('.ew').value)
+  })).filter(e => !isNaN(e.u) && !isNaN(e.v) && !isNaN(e.w) && e.u >= 0 && e.v >= 0 && e.u < V && e.v < V);
+}
+
+function updateSelects() {
+  ['qSrc','qDst'].forEach((id,i) => {
+    const s = document.getElementById(id);
+    const cur = s.value;
+    s.innerHTML = Array.from({length:V},(_,i)=>`<option value="${i}">L${i}</option>`).join('');
+    s.value = Math.min(cur||i, V-1);
+  });
+}
+
+/* ================================================================
+   PRESETS
+================================================================ */
+const PRESETS = {
+  city: {
+    V: 4,
+    edges: [{u:0,v:1,w:10},{u:0,v:3,w:6},{u:1,v:2,w:3},{u:2,v:3,w:4},{u:3,v:1,w:5}]
+  },
+  warehouse: {
+    V: 5,
+    edges: [{u:0,v:1,w:2},{u:0,v:2,w:8},{u:1,v:2,w:5},{u:1,v:3,w:6},{u:2,v:4,w:3},{u:3,v:4,w:7},{u:4,v:0,w:1}]
+  },
+  negcycle: {
+    V: 3,
+    edges: [{u:0,v:1,w:4},{u:1,v:2,w:-6},{u:2,v:0,w:2}]
+  },
+  dense: {
+    V: 6,
+    edges: [
+      {u:0,v:1,w:7},{u:0,v:2,w:9},{u:1,v:2,w:3},{u:1,v:3,w:4},
+      {u:2,v:3,w:2},{u:2,v:5,w:6},{u:3,v:4,w:5},{u:4,v:5,w:8},
+      {u:5,v:0,w:2},{u:3,v:0,w:1},{u:4,v:1,w:3}
+    ]
+  }
+};
+
+function loadPreset(name) {
+  const p = PRESETS[name];
+  V = p.V;
+  document.getElementById('vCount').value = V;
+  document.getElementById('edgeList').innerHTML = '';
+  p.edges.forEach(e => addEdge(e.u, e.v, e.w));
+  updateSelects();
+  resetAll();
+  drawGraph();
+}
+
+/* ================================================================
+   GRAPH CANVAS
+================================================================ */
+function calcPositions() {
+  const canvas = document.getElementById('graphCanvas');
+  const w = canvas.width, h = canvas.height;
+  const cx = w/2, cy = h/2, r = Math.min(w,h)*0.35;
+  nodePositions = Array.from({length:V}, (_,i) => ({
+    x: cx + r * Math.cos((2*Math.PI*i/V) - Math.PI/2),
+    y: cy + r * Math.sin((2*Math.PI*i/V) - Math.PI/2)
+  }));
+}
+
+function drawGraph(highlightRoute=[]) {
+  calcPositions();
+  const canvas = document.getElementById('graphCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const edges = getEdges();
+
+  // Draw edges
+  edges.forEach(e => {
+    const s = nodePositions[e.u], t = nodePositions[e.v];
+    const inRoute = highlightRoute.some(r => r[0]===e.u && r[1]===e.v);
+    ctx.beginPath();
+    ctx.strokeStyle = inRoute ? '#c084fc' : '#2e3350';
+    ctx.lineWidth = inRoute ? 3 : 1.5;
+    // Draw slightly curved for clarity
+    const mx = (s.x+t.x)/2 + (t.y-s.y)*0.1;
+    const my = (s.y+t.y)/2 - (t.x-s.x)*0.1;
+    ctx.moveTo(s.x, s.y);
+    ctx.quadraticCurveTo(mx, my, t.x, t.y);
+    ctx.stroke();
+    // Weight label
+    ctx.fillStyle = inRoute ? '#c084fc' : '#8892a4';
+    ctx.font = '12px Consolas';
+    ctx.fillText(e.w, mx-6, my-4);
+    // Arrow
+    drawArrow(ctx, s, {x:mx,y:my}, t, inRoute ? '#c084fc' : '#3a4060');
+  });
+
+  // Draw nodes
+  nodePositions.forEach((p,i) => {
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 22, 0, 2*Math.PI);
+    ctx.fillStyle = highlightRoute.flat().includes(i) ? '#2e1a3a' : '#1a1d27';
+    ctx.fill();
+    ctx.strokeStyle = highlightRoute.flat().includes(i) ? '#c084fc' : '#4f8ef7';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 13px Segoe UI';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('L'+i, p.x, p.y);
+  });
+}
+
+function drawArrow(ctx, from, ctrl, to, color) {
+  const dx = to.x - ctrl.x, dy = to.y - ctrl.y;
+  const angle = Math.atan2(dy, dx);
+  const r = 22;
+  const ax = to.x - r*Math.cos(angle), ay = to.y - r*Math.sin(angle);
+  ctx.beginPath();
+  ctx.moveTo(ax, ay);
+  ctx.lineTo(ax - 10*Math.cos(angle-0.4), ay - 10*Math.sin(angle-0.4));
+  ctx.lineTo(ax - 10*Math.cos(angle+0.4), ay - 10*Math.sin(angle+0.4));
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+/* ================================================================
+   MATRIX RENDERING
+================================================================ */
+function buildMatrix(d, highlights={}) {
+  let html = '<table class="matrix"><thead><tr><th></th>';
+  for(let j=0;j<V;j++) html += `<th>L${j}</th>`;
+  html += '</tr></thead><tbody>';
+  for(let i=0;i<V;i++){
+    html += `<tr><th>L${i}</th>`;
+    for(let j=0;j<V;j++){
+      let cls = '';
+      if(i===j) cls = 'diag';
+      else if(highlights.route && highlights.route.some(r=>r[0]===i&&r[1]===j)) cls='highlight-route';
+      else if(highlights.updated && highlights.updated[0]===i && highlights.updated[1]===j) cls='highlight-update';
+      else if(highlights.k !== undefined && (i===highlights.k || j===highlights.k)) cls='highlight-k';
+      const val = d[i][j];
+      const display = val>=INF ? '∞' : val;
+      html += `<td class="${cls} ${val>=INF?'inf':''}" id="cell-${i}-${j}">${display}</td>`;
+    }
+    html += '</tr>';
+  }
+  html += '</tbody></table>';
+  document.getElementById('matrixWrap').innerHTML = html;
+}
+
+/* ================================================================
+   ALGORITHM
+================================================================ */
+function buildInitialDist() {
+  const edges = getEdges();
+  dist = Array.from({length:V},(_,i)=>Array.from({length:V},(_,j)=> i===j?0:INF));
+  edges.forEach(e => { if(e.w < dist[e.u][e.v]) dist[e.u][e.v]=e.w; });
+}
+
+function computeSteps() {
+  // Record each update as a step for animation
+  steps = [];
+  const d = dist.map(r=>[...r]);
+  for(let k=0;k<V;k++){
+    steps.push({type:'newK', k, dist: d.map(r=>[...r])});
+    for(let i=0;i<V;i++){
+      for(let j=0;j<V;j++){
+        if(d[i][k]!==INF && d[k][j]!==INF){
+          const via = d[i][k]+d[k][j];
+          if(via < d[i][j]){
+            d[i][j]=via;
+            steps.push({type:'update', k, i, j, val:via, dist: d.map(r=>[...r])});
+          }
+        }
+      }
+    }
+  }
+  steps.push({type:'done', dist: d.map(r=>[...r])});
+  finalDist = d.map(r=>[...r]);
+}
+
+function log(msg, type='info') {
+  logLines.push({msg, type});
+  const wrap = document.getElementById('logWrap');
+  if(wrap.querySelector('.empty-state')) wrap.innerHTML='';
+  const div = document.createElement('div');
+  div.className='log-entry '+type;
+  div.innerHTML=`<span class="ts">[${logLines.length.toString().padStart(3,'0')}]</span>${msg}`;
+  wrap.appendChild(div);
+  wrap.scrollTop=wrap.scrollHeight;
+}
+
+async function runAlgorithm() {
+  if(running) return;
+  V = parseInt(document.getElementById('vCount').value);
+  buildInitialDist();
+  computeSteps();
+  stepIdx = 0;
+  logLines = [];
+  document.getElementById('logWrap').innerHTML='';
+  document.getElementById('stV').textContent=V;
+  document.getElementById('stE').textContent=getEdges().length;
+  document.getElementById('stStatus').textContent='Running...';
+  document.getElementById('runBtn').disabled=true;
+  document.getElementById('stepBtn').disabled=false;
+  running = true;
+  buildMatrix(dist);
+  const delay = ()=>parseInt(document.getElementById('speed').value);
+  for(stepIdx=0; stepIdx<steps.length; stepIdx++){
+    applyStep(steps[stepIdx]);
+    await new Promise(r=>setTimeout(r,delay()));
+    if(!running) break;
+  }
+  finishRun();
+}
+
+function stepOnce() {
+  if(stepIdx===0){
+    V=parseInt(document.getElementById('vCount').value);
+    buildInitialDist();
+    computeSteps();
+    logLines=[];
+    document.getElementById('logWrap').innerHTML='';
+    document.getElementById('stV').textContent=V;
+    document.getElementById('stE').textContent=getEdges().length;
+    document.getElementById('runBtn').disabled=true;
+    running=true;
+    buildMatrix(dist);
+  }
+  if(stepIdx<steps.length){
+    applyStep(steps[stepIdx]);
+    stepIdx++;
+  }
+  if(stepIdx>=steps.length) finishRun();
+}
+
+function applyStep(s) {
+  if(s.type==='newK'){
+    document.getElementById('stK').textContent=s.k;
+    document.getElementById('stStatus').textContent=`Intermediate: L${s.k}`;
+    log(`<b>k = ${s.k}</b> — Using L${s.k} as intermediate node`, 'info');
+    buildMatrix(s.dist, {k:s.k});
+  } else if(s.type==='update'){
+    log(`Updated dist[L${s.i}][L${s.j}] → <b>${s.val}</b> (via L${s.k})`, 'update');
+    buildMatrix(s.dist, {k:s.k, updated:[s.i,s.j]});
+  } else if(s.type==='done'){
+    buildMatrix(s.dist);
+    log('✅ Algorithm complete. All-pairs shortest paths computed.', 'done');
+    document.getElementById('stStatus').textContent='Complete';
+    document.getElementById('stK').textContent='—';
+  }
+}
+
+function finishRun() {
+  running=false;
+  document.getElementById('runBtn').disabled=false;
+  document.getElementById('stepBtn').disabled=true;
+}
+
+function resetAll() {
+  running=false;
+  steps=[]; stepIdx=0; logLines=[];
+  document.getElementById('logWrap').innerHTML='<div class="empty-state"><div class="icon">📋</div><div>Steps will appear here during animation</div></div>';
+  document.getElementById('matrixWrap').innerHTML='<div class="empty-state"><div class="icon">📊</div><div>Add edges and click Run to see the matrix</div></div>';
+  document.getElementById('routeResult').innerHTML='<div class="empty-state"><div class="icon">🗺️</div><div>Run the algorithm first, then query a route</div></div>';
+  document.getElementById('stStatus').textContent='Idle';
+  document.getElementById('stK').textContent='—';
+  document.getElementById('runBtn').disabled=false;
+  document.getElementById('stepBtn').disabled=false;
+  drawGraph();
+}
+
+/* ================================================================
+   ROUTE QUERY
+================================================================ */
+function queryRoute() {
+  if(!finalDist.length){alert('Run the algorithm first!');return;}
+  const src=parseInt(document.getElementById('qSrc').value);
+  const dst=parseInt(document.getElementById('qDst').value);
+  const cost=finalDist[src][dst];
+
+  // Reconstruct path using predecessor logic
+  // Recompute predecessor matrix from finalDist
+  const pred=Array.from({length:V},(_,i)=>Array.from({length:V},()=>-1));
+  const tmp=dist.map(r=>[...r]);
+  for(let k=0;k<V;k++)
+    for(let i=0;i<V;i++)
+      for(let j=0;j<V;j++)
+        if(tmp[i][k]!==INF&&tmp[k][j]!==INF&&tmp[i][k]+tmp[k][j]<tmp[i][j]){
+          tmp[i][j]=tmp[i][k]+tmp[k][j];
+          pred[i][j]=k;
+        }
+
+  function getPath(s,d){
+    if(s===d) return [s];
+    if(pred[s][d]===-1) return finalDist[s][d]<INF ? [s,d] : null;
+    const mid=pred[s][d];
+    const left=getPath(s,mid), right=getPath(mid,d);
+    if(!left||!right) return null;
+    return [...left,...right.slice(1)];
+  }
+  const path = getPath(src,dst);
+
+  switchTab('route');
+  if(cost>=INF||!path){
+    document.getElementById('routeResult').innerHTML=`
+      <div class="route-result">
+        <div class="label">Route: L${src} → L${dst}</div>
+        <div class="cost" style="color:var(--danger)">∞</div>
+        <div class="path">No route exists between these locations.</div>
+      </div>`;
+    drawGraph();
+    return;
+  }
+  const pathStr = path.map(n=>`<span>L${n}</span>`).join(' → ');
+  document.getElementById('routeResult').innerHTML=`
+    <div class="route-result">
+      <div class="label">Shortest Route: L${src} → L${dst}</div>
+      <div class="cost">${cost} units</div>
+      <div class="path">${pathStr}</div>
+    </div>`;
+
+  // Highlight edges in path on graph
+  const routeEdges=[];
+  for(let i=0;i<path.length-1;i++) routeEdges.push([path[i],path[i+1]]);
+  drawGraph(routeEdges);
+
+  // Highlight matrix cells for path
+  buildMatrix(finalDist, {route: routeEdges});
+}
+
+/* ================================================================
+   TAB SWITCHING
+================================================================ */
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i)=>{
+    const names=['matrix','log','route'];
+    t.classList.toggle('active', names[i]===name);
+  });
+  document.querySelectorAll('.tab-panel').forEach(p=>{
+    p.classList.toggle('active', p.id==='tab-'+name);
+  });
+}
+
+/* ================================================================
+   INIT
+================================================================ */
+loadPreset('city');
+updateSelects();
+</script>
+</body>
+</html>
